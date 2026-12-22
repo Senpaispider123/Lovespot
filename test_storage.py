@@ -23,3 +23,18 @@ class Tests(unittest.TestCase):
         self.s.set(1,'prefix','?')
         self.assertEqual(self.s.get(1,'prefix'), '?')
         self.assertEqual(self.s.get(2,'prefix','!'), '!')
+
+
+class AutoReplies(unittest.TestCase):
+    def test_matches(self):
+        s = Store(':memory:')
+        self.addCleanup(s.db.close)
+        s.save_replies(1,[['Hello there','Welcome {user}']])
+        self.assertEqual(s.match_reply(1,' HELLO   there '),'Welcome {user}')
+        self.assertIsNone(s.match_reply(2,'hello there'))
+        self.assertIsNone(s.match_reply(1,'hello there friend'))
+        for rows in [[[' ','a']], [['x','a'],['X','b']], [['x','a'*501]]]:
+            with self.assertRaises(ValueError):
+                s.save_replies(1,rows)
+        s.save_replies(1,[])
+        self.assertIsNone(s.match_reply(1,'hello there'))

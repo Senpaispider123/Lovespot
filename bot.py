@@ -7,7 +7,7 @@ import discord
 import music_node
 import voice_tools
 from discord.ext import commands
-from storage import Store
+from storage import Store, normalize
 from dashboard import Dashboard, DEFAULT, greeting
 
 db = Store(os.getenv("DB_PATH", "lovespot.db"))
@@ -222,6 +222,67 @@ async def on_guild_join(guild):
     track_server(guild)
 
 
+reply_group = discord.app_commands.Group(name="autoresponder", description="Manage automatic replies",
+    guild_only=True, default_permissions=discord.Permissions(manage_guild=True))
+bot.tree.add_command(reply_group)
+
+
+@reply_group.command(name="add", description="Create a trigger or replace its existing reply")
+async def add_reply(interaction: discord.Interaction, trigger: str, reply: str):
+    if not manager(interaction):
+        return await interaction.response.send_message("Manage Server is required.", ephemeral=True)
+    gid = interaction.guild_id
+    trigger = trigger.strip()
+    if trigger.startswith(db.get(gid,"prefix","!")):
+        return await interaction.response.send_message("Choose a trigger without the command prefix.", ephemeral=True)
+    rows = db.replies(gid)
+    rows = [r for r in rows if normalize(r[0]) != normalize(trigger)]
+    try:
+        db.save_replies(gid, rows + [[trigger,reply.strip()]])
+        result = "Saved. I’ll reply when a message matches that trigger."
+    except ValueError as error:
+        result = str(error)
+    await interaction.response.send_message(result,ephemeral=True)
+
+
+@reply_group.command(name="remove", description="Delete an automatic reply by trigger")
+async def remove_reply(interaction: discord.Interaction, trigger: str):
+    if not manager(interaction):
+        return await interaction.response.send_message("Manage Server is required.", ephemeral=True)
+    rows = db.replies(interaction.guild_id)
+    keep = [r for r in rows if normalize(r[0]) != normalize(trigger)]
+    if len(rows)==len(keep):
+        return await interaction.response.send_message("Trigger not found.",ephemeral=True)
+    db.save_replies(interaction.guild_id,keep)
+    await interaction.response.send_message("Auto-reply removed.",ephemeral=True)
+
+
+@reply_group.command(name="list", description="Show this server’s triggers and reply previews")
+async def list_replies(interaction: discord.Interaction):
+    if not manager(interaction):
+        return await interaction.response.send_message("Manage Server is required.", ephemeral=True)
+    rows = db.replies(interaction.guild_id)
+    panel = card("Auto-replies", "Use /autoresponder add to create or update a reply.")
+    for trigger,reply in rows:
+        panel.add_field(name=discord.utils.escape_markdown(trigger),value=discord.utils.escape_markdown(reply)[:120],inline=False)
+    await interaction.response.send_message(embed=panel,ephemeral=True)
+
+
+cooldowns = commands.CooldownMapping.from_cooldown(1, 5, commands.BucketType.channel)
+
+
+async def respond(message):
+    if not message.content or message.webhook_id or message.is_system():
+        return
+    response = db.match_reply(message.guild.id,message.content)
+    if response and not cooldowns.update_rate_limit(message):
+        text = response.replace("{user}",message.author.mention).replace("{server}",message.guild.name)
+        try:
+            await message.channel.send(text[:2000],allowed_mentions=discord.AllowedMentions.none())
+        except discord.Forbidden:
+            pass
+
+
 @bot.event
 async def on_message(message):
     if not message.guild or message.author.bot:
@@ -229,8 +290,10 @@ async def on_message(message):
     db.count(message.guild.id, "message")
     if message.content.startswith(prefix(bot, message)):
         await bot.process_commands(message)
-    elif db.get(message.guild.id, "levels") == "on":
+        return
+    if db.get(message.guild.id, "levels") == "on":
         db.award(message.guild.id, message.author.id, int(time.time()))
+    await respond(message)
 
 
 @bot.event
@@ -364,6 +427,7 @@ PAGES = {
     }),
     "Server setup": ("⚙️", {
         "manage": "Settings & statistics in Discord · slash only",
+        "autoresponder": "Add, list or remove automatic replies · slash only",
         "dashboard": "Open the web dashboard · slash only",
         "setprefix": "Change the command prefix",
         "welcome": "Pick a greeting channel or leave it blank to disable",

@@ -6,7 +6,7 @@ let data, demo=false, page=4, dirty=false, busy=false;
 const sample = {server:'Moonlight Café',user:'Avery',members:1258,
  channels:{1:'welcome',2:'general'},warnings:[[12,'Ash','Sage','Repeated messages','2026-12-20 12:14']],
  leaders:[['Sage',820],['Rin',560],['Avery',210]],tickets:[['ticket-204','1']],
- settings:{prefix:'!',welcome:'1',levels:'on',tickets:'on',polls:'on',greeting:'Welcome to {server}, {user}! 🌷\nTry /help to get started.'}};
+ settings:{replies:[['hello','Welcome to {server}, {user}!']],prefix:'!',welcome:'1',levels:'on',tickets:'on',polls:'on',greeting:'Welcome to {server}, {user}! 🌷\nTry /help to get started.'}};
 function gate(){
  data=null; dirty=false; demo=false; page=4;
  $('gate').hidden=false;
@@ -16,15 +16,39 @@ async function api(path,body){
  const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
  if(!r.ok){
   if([401,403].includes(r.status)) gate();
+  if(r.status===400){const msg=await r.text();throw Error(msg.startsWith('400:')?'Check prefix, greeting and channel.':msg.slice(0,160));}
   throw Error(({401:'Sign in again with a fresh /dashboard link.',403:'Access denied. Check your Manage Server permission.',409:'Settings changed elsewhere. Refresh before saving.',400:'Check your prefix, greeting and channel.'})[r.status]||'Unable to connect. Please retry.');
  }
  return r.json();
 }
+function addRule(trigger='', reply=''){
+ const container=$('replies');
+ if(container.children.length>=20)return;
+ const row=document.createElement('div');
+ row.className='item';
+ const key=document.createElement('input'),value=document.createElement('textarea');
+ key.placeholder='Trigger, e.g. hello';key.value=trigger;key.maxLength=60;
+ value.placeholder='Reply, e.g. Welcome to {server}, {user}!';value.value=reply;value.maxLength=500;
+ for(const field of [key,value]){
+  field.required=true;field.setAttribute('aria-label',field.placeholder);
+  row.append(field);
+ }
+ const remove=document.createElement('button');
+ remove.type='button';remove.textContent='Remove';
+ remove.onclick=()=>{row.remove();preview();};
+ row.append(remove);container.append(row);
+}
+$('addRule').onclick=()=>{addRule();preview();$('replies').lastElementChild.querySelector('input').focus();};
+function rules(){
+ return Array.from($('replies').children,row=>[row.children[0].value,row.children[1].value]);
+}
 function settings(){
- return Object.fromEntries(Object.keys(data.settings).map(k=>[k,$(k).type==='checkbox'?($(k).checked?'on':'off'):$(k).value]));
+ return Object.fromEntries(Object.keys(data.settings).map(k=>[k,k==='replies'?rules():$(k).type==='checkbox'?($(k).checked?'on':'off'):$(k).value]));
 }
 function preview(){
  const s=settings();
+ $('ruleCount').textContent=s.replies.length+' / 20 replies · 5 seconds between replies per channel';
+ $('addRule').disabled=s.replies.length>=20||busy;
  $('heading').textContent='♡ Welcome to '+data.server;
  $('message').textContent=s.greeting.replaceAll('{server}',()=>data.server).replaceAll('{user}',()=>'@'+data.user);
  $('caption').textContent=s.welcome==='0'?'Greetings disabled':'LOVESPOT • '+data.members+' members';
@@ -48,6 +72,7 @@ function render(){
  $('welcome').replaceChildren(new Option('Disabled','0'));
  for(const [id,name] of Object.entries(data.channels)) $('welcome').add(new Option('# '+name,id));
  for(const [key,value] of Object.entries(data.settings)){
+  if(key==='replies'){$('replies').replaceChildren();for(const pair of value)addRule(...pair);continue;}
   if($(key).type==='checkbox') $(key).checked=value==='on';
   else $(key).value=value;
  }

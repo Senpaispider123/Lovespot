@@ -33,10 +33,11 @@ class Access(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(db.activity(1)[-1][1:], [0,0,0])
             self.assertIsNone(data['warnings'])
             s = data['settings']
-            body = dict(previous=s,settings=dict(s,prefix='?'))
+            body = dict(previous=s,settings=dict(s,prefix='?',replies=[['hello','Hi']]))
             self.assertEqual((await c.post('/api',json=body,headers={'Cookie':h['Cookie']})).status,403)
             self.assertEqual((await c.post('/api',json=body,headers=h)).status,200)
             self.assertEqual(db.get(1,'prefix'),'?')
+            self.assertEqual(db.match_reply(1,'HELLO'),'Hi')
             self.assertIsNone(db.get(2,'prefix'))
             self.assertEqual((await c.post('/api',json=body,headers=h)).status,409)
             perms.manage_guild=False

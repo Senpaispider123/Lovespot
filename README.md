@@ -1,6 +1,6 @@
 # ♡ LOVESPOT
 
-A Python 3.12 community bot with 27 slash commands, prefix shortcuts and a SQLite database. Run one process per bot token.
+A Python 3.12 community bot with 28 top-level slash commands, prefix shortcuts and a SQLite database. Run one process per bot token.
 
 ## First launch
 
@@ -66,3 +66,7 @@ Give LOVESPOT View Channel, Connect and Speak in a regular voice channel. Join i
 SoundCloud via Soundy is preferred. Specify a catalog with soundcloud:, audius:, jamendo:, wiki:, archive: or youtube: before the search terms. Direct YouTube video URLs are accepted. Some recordings require sign-in or are unavailable from the hosting region. Tracks longer than ten minutes or live streams may be filtered. Use recordings you have permission to play.
 
 Use the Dockerfile for the complete stack. It builds the local Lavalink bridge, Soundy and YouTube plugins. Port 2333 stays private. FFmpeg, libopus and Java 17 are installed in the runtime image. On the first deployment the local node checks for audible frames from two SoundCloud searches without joining a Discord voice channel.
+
+## Auto-replies
+
+Manage Server permission is required. Run /autoresponder add with trigger hello and reply Hi {user}, welcome to {server}! Repeat the trigger to edit. Use /autoresponder list or /autoresponder remove, or edit Auto-replies in dashboard Settings and save. No rules are preconfigured on real servers. Each server can have 20 rules. Matching ignores case and extra whitespace, requires the whole message and skips commands, bots, webhooks and system messages. Replies suppress mention notifications and are limited to one every five seconds per channel.

@@ -46,5 +46,8 @@ footer{margin-top:18px;padding:13px 16px;position:sticky;bottom:12px;background:
 <label class="row"><span>Support tickets<small>Allow new private support rooms</small></span><input id="tickets" type="checkbox"></label>
 <label class="row"><span>Reaction polls<small>Let members start a yes or no poll</small></span><input id="polls" type="checkbox"></label></section>
 <section class="box"><h2>Commands</h2><label for="prefix">Bot prefix</label><input id="prefix" required maxlength="4" pattern="\S{1,4}"><p>Use one to four characters without spaces.</p><small id="example"></small></section></div></div>
+<section class="box" style="margin-top:18px"><div class="row"><h2>Auto-replies</h2><button type="button" id="addRule">+ Add reply</button></div>
+<p>Match a whole message, ignoring case and extra spaces. Use {user} and {server} in replies. Commands take priority.</p>
+<small id="ruleCount"></small><div id="replies"></div></section>
 <footer><small role="status" id="state"></small><div class="row"><button type="button" id="reset">Discard</button><button class="primary" id="save">Save changes</button></div></footer></form>
 <section class="box" id="list" hidden></section></section></main><script src="/app.js"></script></body></html>

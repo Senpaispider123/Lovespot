@@ -36,7 +36,7 @@ class Dashboard:
     def __init__(self, bot, db):
         self.bot, self.db = bot, db
         self.links, self.sessions = {}, {}
-        self.app = web.Application(middlewares=[security], client_max_size=16384)
+        self.app = web.Application(middlewares=[security], client_max_size=196608)
         for route, path in [("/", "index.html"), ("/app.js", "app.js"), ("/avatar.gif", "avatar.gif")]:
             async def asset(request, file=path):
                 return web.FileResponse(Path(__file__).with_name(file))
@@ -149,12 +149,13 @@ class Dashboard:
                 channels[str(ch.id)] = ch.name
         defaults = dict(prefix="!", welcome="0", levels="off", greeting=DEFAULT, tickets="on", polls="on")
         settings = {k: db.get(gid, k, v) for k, v in defaults.items()}
+        settings["replies"] = db.replies(gid)
         if request.method == "POST":
             body = await request.json()
             if not isinstance(body, dict) or body.get("previous") != settings:
                 raise web.HTTPConflict()
             s = body.get("settings")
-            if not isinstance(s, dict) or s.keys() != defaults.keys() or not all(isinstance(v,str) for v in s.values()):
+            if not isinstance(s, dict) or s.keys() != settings.keys() or not all(isinstance(s[k],str) for k in defaults):
                 raise web.HTTPBadRequest()
             if not (1 <= len(s["prefix"]) <= 4 and s["prefix"].isprintable()
                     and not any(c.isspace() for c in s["prefix"])
@@ -166,7 +167,13 @@ class Dashboard:
             try:
                 for k, v in s.items():
                     if settings[k] != v:
-                        db.set(gid, k, v)
+                        if k == "replies":
+                            try:
+                                db.save_replies(gid, v)
+                            except ValueError as error:
+                                raise web.HTTPBadRequest(text=str(error))
+                        else:
+                            db.set(gid, k, v)
                 db.db.commit()
             except Exception:
                 db.db.rollback()
