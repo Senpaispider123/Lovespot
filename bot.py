@@ -1,0 +1,235 @@
+import datetime
+import logging
+import os
+import time
+
+import discord
+from discord.ext import commands
+from storage import Store
+
+db = Store(os.getenv("DB_PATH", "lovespot.db"))
+intents = discord.Intents.default()
+intents.members = intents.message_content = True
+
+
+class Lovespot(commands.Bot):
+    async def setup_hook(self):
+        if gid := os.getenv("TEST_GUILD_ID"):
+            guild = discord.Object(id=int(gid))
+            self.tree.copy_global_to(guild=guild)
+            await self.tree.sync(guild=guild)
+        else:
+            await self.tree.sync()
+
+
+def prefix(bot, message):
+    return db.get(message.guild.id, "prefix", "!") if message.guild else "!"
+
+
+bot = Lovespot(command_prefix=prefix, intents=intents, help_command=None,
+               allowed_mentions=discord.AllowedMentions.none(),
+               activity=discord.Activity(type=discord.ActivityType.watching,
+                                         name="over your community • /help"))
+
+
+@bot.check
+async def server_only(ctx):
+    return ctx.guild is not None
+
+
+def card(title, body):
+    return discord.Embed(title=title, description=body, colour=0xff4d8d).set_footer(text="♡ LOVESPOT")
+
+
+@bot.event
+async def on_command_error(ctx, error):
+    if isinstance(error, commands.CommandNotFound):
+        return
+    if isinstance(error, commands.CommandOnCooldown):
+        return await ctx.send(f"Try again in {error.retry_after:.0f} seconds.", ephemeral=True)
+    if isinstance(error, commands.CheckFailure):
+        message = "This command requires server permissions. Check your role and mine."
+    elif isinstance(error, commands.UserInputError):
+        message = f"Usage: {ctx.clean_prefix}{ctx.command} {ctx.command.signature}"
+    elif isinstance(getattr(error, "original", error), discord.Forbidden):
+        message = "Discord denied that action. Check my permissions and role position."
+    else:
+        logging.error("Command failure", exc_info=error)
+        message = "Something went wrong. Check the bot logs."
+    await ctx.send(message, ephemeral=True)
+
+
+@bot.event
+async def on_message(message):
+    if not message.guild or message.author.bot:
+        return
+    if message.content.startswith(prefix(bot, message)):
+        await bot.process_commands(message)
+    elif db.get(message.guild.id, "levels") == "on":
+        db.award(message.guild.id, message.author.id, int(time.time()))
+
+
+@bot.event
+async def on_member_join(member):
+    channel = member.guild.get_channel(int(db.get(member.guild.id, "welcome", "0")))
+    if channel:
+        await channel.send(embed=card(f"Welcome to {member.guild.name}", f"Glad you're here, {member.mention}!"))
+
+
+@bot.hybrid_command()
+async def help(ctx):
+    """Browse LOVESPOT commands."""
+    await ctx.send(embed=card("LOVESPOT", f"Use / or the prefix `{db.get(ctx.guild.id,'prefix','!')}`\n"
+        "**Community**  ping · server · poll · ticket · close\n"
+        "**Levels**  rank · leaderboard\n**Moderation**  warn · warnings · timeout · purge\n"
+        "**Setup**  setprefix · welcome · levels"), ephemeral=True)
+
+
+@bot.hybrid_command()
+async def ping(ctx):
+    """Show gateway latency."""
+    await ctx.send(f"♡ {round(bot.latency*1000)} ms")
+
+
+@bot.hybrid_command()
+async def server(ctx):
+    """Show server information."""
+    g = ctx.guild
+    await ctx.send(embed=card(g.name, f"{g.member_count} members · {len(g.channels)} channels\nCreated <t:{int(g.created_at.timestamp())}:D>"))
+
+
+@bot.hybrid_command()
+@commands.has_guild_permissions(manage_guild=True)
+async def setprefix(ctx, value: str):
+    """Choose a server prefix of one to four characters."""
+    if not 1 <= len(value) <= 4 or any(c.isspace() for c in value):
+        return await ctx.send("Use 1–4 characters without spaces.")
+    db.set(ctx.guild.id, "prefix", value)
+    await ctx.send(f"Prefix changed to {discord.utils.escape_markdown(value)}")
+
+
+@bot.hybrid_command()
+@commands.has_guild_permissions(manage_guild=True)
+async def welcome(ctx, channel: discord.TextChannel = None):
+    """Choose a welcome channel or omit it to disable greetings."""
+    if channel and channel.guild != ctx.guild:
+        return await ctx.send("Choose a channel in this server.")
+    db.set(ctx.guild.id, "welcome", channel.id if channel else 0)
+    await ctx.send(f"Welcome channel set to {channel.mention}" if channel else "Greetings disabled.")
+
+
+@bot.hybrid_command()
+@commands.has_guild_permissions(manage_guild=True)
+async def levels(ctx, enabled: bool):
+    """Enable or pause message XP."""
+    db.set(ctx.guild.id, "levels", "on" if enabled else "off")
+    await ctx.send("XP enabled." if enabled else "XP paused.")
+
+
+@bot.hybrid_command()
+async def rank(ctx):
+    """Show your current level."""
+    xp = db.score(ctx.guild.id, ctx.author.id)
+    await ctx.send(embed=card(f"Level {xp//100}", f"{xp} XP · {100-xp%100} XP until next level"))
+
+
+@bot.hybrid_command()
+async def leaderboard(ctx):
+    """Display the top ten members by XP."""
+    rows = db.leaders(ctx.guild.id)
+    await ctx.send(embed=card("Top members", "\n".join(
+        f"**{n}.** <@{uid}> · {xp} XP" for n,(uid,xp) in enumerate(rows,1)) or "No XP yet."))
+
+
+def permitted(ctx, member):
+    return (member != ctx.author and not member.bot and member != ctx.guild.owner
+            and (ctx.author == ctx.guild.owner or ctx.author.top_role > member.top_role))
+
+
+@bot.hybrid_command()
+@commands.has_guild_permissions(moderate_members=True)
+async def warn(ctx, member: discord.Member, *, reason: str):
+    """Record a warning in the server's staff history."""
+    if not permitted(ctx, member) or len(reason)>180:
+        return await ctx.send("Choose a lower-ranked member and a reason up to 180 characters.", ephemeral=True)
+    case = db.warn(ctx.guild.id, member.id, ctx.author.id, reason)
+    await ctx.send(f"Warning #{case} recorded for {member.mention}.", ephemeral=True)
+
+
+@bot.hybrid_command(with_app_command=True)
+@commands.has_guild_permissions(moderate_members=True)
+async def warnings(ctx, member: discord.Member):
+    """Privately review eight recent warnings using slash commands."""
+    if not ctx.interaction:
+        return await ctx.send("Use /warnings for private results.")
+    rows = db.history(ctx.guild.id, member.id)
+    await ctx.send(embed=card("Warnings", "\n".join(
+        f"#{i} · <@{mod}> · {reason}" for i,mod,reason in rows) or "No warnings."), ephemeral=True)
+
+
+@bot.hybrid_command()
+@commands.has_guild_permissions(moderate_members=True)
+async def timeout(ctx, member: discord.Member, minutes: int, *, reason: str):
+    """Time out a member for 1 to 40320 minutes."""
+    if not permitted(ctx, member) or not 1 <= minutes <= 40320:
+        return await ctx.send("Check the member's role and duration.", ephemeral=True)
+    await member.timeout(datetime.timedelta(minutes=minutes), reason=f"{ctx.author.id}: {reason[:400]}")
+    await ctx.send(f"{member.mention} timed out for {minutes} minutes.")
+
+
+@bot.hybrid_command()
+@commands.has_permissions(manage_messages=True)
+@commands.bot_has_permissions(manage_messages=True, read_message_history=True)
+async def purge(ctx, count: int):
+    """Remove unpinned messages among the last 1–100 messages."""
+    if not 1 <= count <= 100:
+        return await ctx.send("Choose 1–100.", ephemeral=True)
+    if ctx.interaction:
+        await ctx.defer(ephemeral=True)
+    deleted = await ctx.channel.purge(limit=count, before=ctx.message, check=lambda m: not m.pinned)
+    await ctx.send(f"Removed {len(deleted)} messages.", ephemeral=True)
+
+
+@bot.hybrid_command()
+@commands.bot_has_permissions(add_reactions=True, read_message_history=True)
+async def poll(ctx, *, question: str):
+    """Start a yes or no reaction poll."""
+    post = await ctx.send(embed=card("Community poll", question[:3500]))
+    for emoji in ("✅", "❌"):
+        await post.add_reaction(emoji)
+
+
+@bot.hybrid_command()
+@commands.cooldown(1, 60, commands.BucketType.member)
+async def ticket(ctx):
+    """Open a private support channel with server administrators."""
+    topic = f"LOVESPOT ticket {ctx.author.id}"
+    existing = discord.utils.get(ctx.guild.text_channels, topic=topic)
+    if existing:
+        return await ctx.send(existing.mention, ephemeral=True)
+    if ctx.interaction:
+        await ctx.defer(ephemeral=True)
+    room = await ctx.guild.create_text_channel(f"ticket-{ctx.author.id}", topic=topic, overwrites={
+        ctx.guild.default_role: discord.PermissionOverwrite(view_channel=False),
+        ctx.author: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True),
+        ctx.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)})
+    await room.send("Please describe your issue here. Server administrators can see this channel.")
+    await ctx.send(f"Support room created: {room.mention}", ephemeral=True)
+
+
+@bot.hybrid_command()
+@commands.has_guild_permissions(manage_channels=True)
+async def close(ctx, confirm: bool):
+    """Permanently delete this LOVESPOT ticket when confirmed."""
+    room = ctx.channel
+    if not (confirm and isinstance(room, discord.TextChannel) and room.name.startswith("ticket-")
+            and room.topic == "LOVESPOT ticket " + room.name[7:] and room.name[7:].isdigit()):
+        return await ctx.send("Confirm inside a LOVESPOT ticket.", ephemeral=True)
+    await ctx.send("Closing ticket.", ephemeral=True)
+    await room.delete(reason=f"Ticket closed by {ctx.author.id}")
+
+
+if __name__ == "__main__":
+    if not os.getenv("DISCORD_TOKEN"):
+        raise SystemExit("Set DISCORD_TOKEN in the environment.")
+    bot.run(os.environ["DISCORD_TOKEN"])
