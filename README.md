@@ -48,3 +48,7 @@ Settings, XP, member IDs and warnings persist until the operator removes them. T
 Open https://lovespot-production.up.railway.app for a demo. To manage real settings, run /dashboard with Manage Server in Discord. Treat the private button as a password. Each link works once for two minutes. A session lasts one hour or until sign-out, a new login for that server, or a bot restart. Warnings require Moderate Members too.
 
 Run one instance with HTTPS forwarding to port 8080. For a different domain, change ORIGIN in dashboard.py before deployment. Use Refresh to see changes made in Discord. Settings writes reject stale versions. Welcome channels must be visible to you and allow the bot to send messages and embeds. Ticket visibility follows channel permissions.
+
+## Multi-server statistics
+
+A private /dashboard link grants access to all available LOVESPOT servers where the requesting member has Manage Server. Never share it. Access is checked for each request. Use Your servers to switch. The Statistics tab shows 7 or 30 UTC days of aggregate non-bot messages, joins and departures observed by the bot. Net change is joins minus departures. Partial days and time offline affect counts. Activity counters do not store message bodies or member IDs. These daily totals persist in SQLite. Use Refresh for the latest counts.

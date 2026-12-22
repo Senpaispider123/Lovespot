@@ -46,7 +46,7 @@ async def open_dashboard(interaction: discord.Interaction):
     url = dashboard.link(interaction.guild.id, interaction.user.id)
     view = discord.ui.View(timeout=120)
     view.add_item(discord.ui.Button(label="Open LOVESPOT", url=url))
-    await interaction.response.send_message("Private sign-in link • expires in 2 minutes. Do not share it.",
+    await interaction.response.send_message("Access all LOVESPOT servers you manage • expires in 2 minutes. Do not share it.",
                                             view=view, ephemeral=True)
 
 
@@ -77,10 +77,27 @@ async def on_command_error(ctx, error):
     await ctx.send(message, ephemeral=True)
 
 
+def track_server(guild):
+    if not db.get(guild.id, "tracked"):
+        db.set(guild.id, "tracked", datetime.datetime.now(datetime.timezone.utc).date().isoformat())
+
+
+@bot.event
+async def on_ready():
+    for guild in bot.guilds:
+        track_server(guild)
+
+
+@bot.event
+async def on_guild_join(guild):
+    track_server(guild)
+
+
 @bot.event
 async def on_message(message):
     if not message.guild or message.author.bot:
         return
+    db.count(message.guild.id, "message")
     if message.content.startswith(prefix(bot, message)):
         await bot.process_commands(message)
     elif db.get(message.guild.id, "levels") == "on":
@@ -88,7 +105,15 @@ async def on_message(message):
 
 
 @bot.event
+async def on_member_remove(member):
+    if not member.bot:
+        db.count(member.guild.id, "leave")
+
+
+@bot.event
 async def on_member_join(member):
+    if not member.bot:
+        db.count(member.guild.id, "join")
     channel = member.guild.get_channel(int(db.get(member.guild.id, "welcome", "0")))
     if channel:
         panel = card(f"♡ Welcome to {member.guild.name}",

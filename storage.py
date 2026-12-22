@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import sqlite3
 
 
@@ -5,6 +6,9 @@ class Store:
     def __init__(self, path):
         self.db = sqlite3.connect(path, isolation_level=None)
         self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS activity(
+              guild INTEGER, day TEXT, messages INTEGER, joins INTEGER, departures INTEGER,
+              PRIMARY KEY(guild,day));
             CREATE TABLE IF NOT EXISTS settings(
               guild INTEGER, name TEXT, value TEXT, PRIMARY KEY(guild,name));
             CREATE TABLE IF NOT EXISTS scores(
@@ -44,3 +48,20 @@ class Store:
     def history(self, guild, member):
         return self.db.execute("""SELECT id,moderator,reason FROM warnings
             WHERE guild=? AND member=? ORDER BY id DESC LIMIT 8""", (guild,member)).fetchall()
+
+
+    def count(self, guild, event):
+        day = datetime.now(timezone.utc).date().isoformat()
+        self.db.execute("""INSERT INTO activity VALUES(?,?,?,?,?)
+            ON CONFLICT(guild,day) DO UPDATE SET messages=messages+excluded.messages,
+            joins=joins+excluded.joins, departures=departures+excluded.departures""",
+            (guild,day,event=="message",event=="join",event=="leave"))
+
+    def activity(self, guild):
+        today = datetime.now(timezone.utc).date()
+        first = today - timedelta(days=29)
+        rows = {d:[m,j,l] for d,m,j,l in self.db.execute(
+            "SELECT day,messages,joins,departures FROM activity WHERE guild=? AND day>=?",
+            (guild, first.isoformat()))}
+        return [[d, *rows.get(d, [0,0,0])] for d in
+                ((first + timedelta(days=n)).isoformat() for n in range(30))]

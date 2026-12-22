@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import logging
 import secrets
 import time
@@ -80,11 +81,18 @@ class Dashboard:
         if not entry or entry[2] <= time.monotonic():
             raise web.HTTPUnauthorized()
         gid, uid, _ = entry
-        guild = self.bot.get_guild(gid) if self.bot.is_ready() else None
+        if not self.bot.is_ready():
+            raise web.HTTPServiceUnavailable()
+        managed = {str(g.id): g for g in self.bot.guilds if not g.unavailable
+                   and (manager := g.get_member(uid)) and manager.guild_permissions.manage_guild}
+        guild = managed.get(request.query.get("server", str(gid)))
         member = guild and guild.get_member(uid)
         if not member or not member.guild_permissions.manage_guild:
             raise web.HTTPForbidden()
+        gid = guild.id
         db = self.db
+        if not db.get(gid, "tracked"):
+            db.set(gid, "tracked", datetime.now(timezone.utc).date().isoformat())
         channels, tickets = {}, []
         for ch in guild.text_channels:
             p = ch.permissions_for(guild.me)
@@ -129,5 +137,6 @@ class Dashboard:
             warnings = [[i, name(u), name(m), reason, date] for i,u,m,reason,date in db.db.execute(
                 "SELECT id,member,moderator,reason,created FROM warnings WHERE guild=? ORDER BY id DESC LIMIT 30", (gid,))]
         return web.json_response(dict(server=guild.name, user=member.display_name, id=str(gid),
-            members=guild.member_count, channels=channels, settings=settings, tickets=tickets,
+            servers={k:g.name for k,g in managed.items()}, activity=db.activity(gid), tracked=db.get(gid,"tracked"),
+            members=guild.member_count or 0, channels=channels, settings=settings, tickets=tickets,
             leaders=[[name(u), xp] for u,xp in db.leaders(gid)], warnings=warnings))

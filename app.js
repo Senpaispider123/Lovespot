@@ -1,13 +1,14 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const nav = [...document.querySelectorAll('nav button')];
-let data, demo=false, page=0, dirty=false, busy=false;
+const [overview,...nav] = document.querySelectorAll('nav button');
+nav.push(overview);
+let data, demo=false, page=4, dirty=false, busy=false;
 const sample = {server:'Moonlight Café',user:'Avery',members:1258,
  channels:{1:'welcome',2:'general'},warnings:[[12,'Ash','Sage','Repeated messages','2026-12-20 12:14']],
  leaders:[['Sage',820],['Rin',560],['Avery',210]],tickets:[['ticket-204','1']],
  settings:{prefix:'!',welcome:'1',levels:'on',tickets:'on',polls:'on',greeting:'Welcome to {server}, {user}! 🌷\nTry /help to get started.'}};
 function gate(){
- data=null; dirty=false; demo=false; page=0;
+ data=null; dirty=false; demo=false; page=4;
  $('gate').hidden=false;
  for(const k of ['sample','panel','identity']) $(k).hidden=true;
 }
@@ -38,10 +39,12 @@ function render(){
  $('panel').hidden=$('identity').hidden=false;
  $('user').textContent=data.user;
  $('out').textContent=demo?'Exit demo':'Sign out';
+ $('switch').replaceChildren(...Object.entries(data.servers).map(([id,name])=>new Option(name,id)));
+ $('switch').value=data.id;
  $('server').textContent=data.server;
  $('stats').textContent=data.members.toLocaleString()+' members  ·  '+data.tickets.length+' visible tickets';
  nav[3].hidden=data.warnings===null;
- if(nav[page].hidden) page=0;
+ if(nav[page].hidden) page=4;
  $('welcome').replaceChildren(new Option('Disabled','0'));
  for(const [id,name] of Object.entries(data.channels)) $('welcome').add(new Option('# '+name,id));
  for(const [key,value] of Object.entries(data.settings)){
@@ -54,7 +57,9 @@ function render(){
 function tab(i){
  page=i;
  nav.forEach((el,j)=>el.classList.toggle('active',i===j));
- $('config').hidden=!!i; $('list').hidden=!i;
+ $('config').hidden=!!i; $('list').hidden=!i||i===4;
+ $('overview').hidden=i!==4;
+ if(i===4){draw();return;}
  $('list').replaceChildren();
  if(!i)return;
  function add(parent,type,text){
@@ -75,7 +80,7 @@ function tab(i){
  });
 }
 nav.forEach((b,i)=>b.onclick=()=>tab(i));
-$('demo').onclick=()=>{demo=true; data=structuredClone(sample);render();};
+$('demo').onclick=()=>{demo=true; makeDemo();render();};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText('/dashboard');$('copy').textContent='Copied ✓';}catch{$('copy').textContent='Type /dashboard';}};
 $('reset').onclick=render;
 $('config').oninput=preview;
@@ -87,7 +92,7 @@ $('config').onsubmit=async e=>{
  document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=true);
  try{
   if(demo)data.settings=s;
-  else data=await api('/api',{settings:s,previous:data.settings});
+  else data=await api('/api?server='+data.id,{settings:s,previous:data.settings});
   dirty=false;
  }catch(err){$('state').textContent=err.message;$('notice').textContent=err.message;}
  finally{
@@ -96,10 +101,58 @@ $('config').onsubmit=async e=>{
  }
 };
 $('out').onclick=async()=>{try{if(!demo)await api('/logout',{});gate();$('notice').textContent='';}catch(e){$('notice').textContent=e.message;}};
-$('refresh').onclick=async()=>{
- if(dirty&&!confirm('Discard unsaved changes?'))return;
- try{if(!demo)data=await api('/api');render();}catch(e){$('notice').textContent=e.message;}
-};
+let demos;
+function makeDemo(){
+ const servers={'1':'Moonlight Café','2':'Rose Garden'};
+ demos={};
+ for(const id of Object.keys(servers)){
+  const activity=Array.from({length:30},(_,i)=>[new Date(Date.now()-(29-i)*86400000).toISOString().slice(0,10),Math.round((200+95*Math.sin(i*1.4)+i*5)/Number(id)),(i*7+Number(id))%13,i%4]);
+  demos[id]={...structuredClone(sample),id,servers,server:servers[id],activity,tracked:activity[0][0]};
+ }
+ Object.assign(demos['2'],{members:427,tickets:[],warnings:null,leaders:[['Ivy',350]]});
+ demos['2'].settings.prefix='?';
+ data=demos['1'];
+}
+function draw(){
+ const rows=data.activity.slice(-Number($('range').value)).filter(r=>r[0]>=data.tracked);
+ const n=Number($('metric').value);
+ const total=k=>rows.reduce((sum,r)=>sum+r[k],0);
+ const net=total(2)-total(3);
+ $('metrics').replaceChildren();
+ for(const [label,value] of [['Messages',total(1)],['Joins',total(2)],['Departures',total(3)],['Net change',net]]){
+  const tile=document.createElement('div'),num=document.createElement('strong');
+  tile.className='box';tile.textContent=label;
+  num.textContent=(label==='Net change'&&net>0?'+':'')+value.toLocaleString();
+  tile.append(num);$('metrics').append(tile);
+ }
+ const max=Math.max(1,...rows.map(r=>r[n]));
+ $('chart').replaceChildren();
+ for(const row of rows){
+  const bar=document.createElement('button');
+  const line=row[0]+'  ·  '+row[n].toLocaleString()+' '+$('metric').selectedOptions[0].text.toLowerCase();
+  bar.title=line;bar.setAttribute('aria-label',line);
+  bar.style.height=Math.max(1,row[n]*100/max)+'%';
+  if(!row[n])bar.style.opacity='.25';
+  bar.onclick=bar.onfocus=bar.onmouseenter=()=>{$('trend').textContent=line;};
+  $('chart').append(bar);
+ }
+ $('first').textContent=rows[0]?.[0]||'';
+ $('trend').textContent=rows.length?'Today · '+rows.at(-1)[n].toLocaleString()+' '+$('metric').selectedOptions[0].text.toLowerCase():'No data yet';
+ $('scope').textContent='Tracking since '+data.tracked+' · UTC · Excludes bots. Counts reflect events LOVESPOT could see while online. Today is still in progress.';
+}
+$('range').onchange=$('metric').onchange=draw;
+async function changeServer(id){
+ if(dirty&&!confirm('Discard unsaved changes?')){$('switch').value=data.id;return;}
+ $('panel').inert=true;$('out').disabled=true;
+ try{
+  const next=demo?demos[id]:await api('/api?server='+id);
+  if(id!==data.id)page=4;
+  data=next;render();
+ }catch(e){if(data)$('switch').value=data.id;$('notice').textContent=e.message;}
+ finally{$('panel').inert=false;$('out').disabled=false;}
+}
+$('switch').onchange=()=>changeServer($('switch').value);
+$('refresh').onclick=()=>changeServer(data.id);
 async function start(){
  const key=new URLSearchParams(location.hash.slice(1)).get('key');
  history.replaceState(null,'','/');
