@@ -28,7 +28,7 @@ footer{margin-top:18px;padding:13px 16px;position:sticky;bottom:12px;background:
 <main><div id="notice" role="alert"></div>
 <section id="gate"><div><span class="tag">Server dashboard</span><h1>Make your server<br><em>feel like home.</em></h1>
 <p>Switch between servers you manage, track daily activity and customize your community settings.</p>
-<div class="box"><h3>Sign in through Discord</h3><p>Run <code>/dashboard</code> in a server where you have Manage Server, then open your private link within two minutes.</p><div class="row"><button class="primary" id="copy">Copy command</button><a href="https://discord.com/app" target="_blank" rel="noopener">Open Discord ↗</a></div></div>
+<div class="box"><h3>Manage your server</h3><p id="oauth" hidden><a href="/authorize">Sign in with Discord →</a></p><p>For web access, run <code>/dashboard</code> and open your private link within two minutes. To stay inside Discord, use <code>/manage</code>. Both require Manage Server.</p><div class="row"><button class="primary" id="copy">Copy command</button><a href="https://discord.com/app" target="_blank" rel="noopener">Open Discord ↗</a></div></div>
 <br><button id="demo">Explore a demo server →</button></div><div class="art"><img src="/avatar.gif" alt="LOVESPOT lantern among leaves"><span class="star">✦</span></div></section>
 <section id="panel" hidden><label for="switch" class="tag">Your servers</label><select id="switch"></select><div class="row"><div><span class="tag">Server dashboard</span><h1 id="server"></h1><small id="stats"></small></div><button id="refresh">Refresh</button></div>
 <nav><button class="active">Statistics</button><button>Settings</button><button>Leaderboard</button><button>Tickets</button><button>Warnings</button></nav>

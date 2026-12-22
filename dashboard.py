@@ -1,5 +1,8 @@
 from datetime import datetime, timezone
 import logging
+import os
+from urllib.parse import urlencode
+from aiohttp import ClientError, ClientSession, ClientTimeout
 import secrets
 import time
 from pathlib import Path
@@ -38,7 +41,8 @@ class Dashboard:
             async def asset(request, file=path):
                 return web.FileResponse(Path(__file__).with_name(file))
             self.app.router.add_get(route, asset)
-        self.app.add_routes([web.post("/login", self.login), web.post("/logout", self.logout),
+        self.app.add_routes([web.get("/methods",self.methods),web.get("/authorize",self.authorize),
+                             web.get("/callback",self.callback),web.post("/login", self.login), web.post("/logout", self.logout),
                              web.get("/api", self.api), web.post("/api", self.api)])
 
     async def start(self):
@@ -59,14 +63,55 @@ class Dashboard:
     def link(self, guild, user):
         return ORIGIN + "/#key=" + self.issue(self.links, guild, user, 120)
 
+    async def methods(self, request):
+        return web.json_response({"discord":bool(os.getenv("DISCORD_CLIENT_SECRET") and self.bot.is_ready())})
+
+    async def authorize(self, request):
+        if not os.getenv("DISCORD_CLIENT_SECRET") or not self.bot.is_ready():
+            raise web.HTTPServiceUnavailable()
+        state = secrets.token_urlsafe(32)
+        query = urlencode(dict(client_id=self.bot.user.id, response_type="code", scope="identify",
+                               redirect_uri=ORIGIN+"/callback", state=state))
+        response = web.HTTPFound("https://discord.com/oauth2/authorize?"+query)
+        response.set_cookie("__Host-oauth",state,secure=True,httponly=True,samesite="Lax",max_age=300,path="/")
+        return response
+
+    async def callback(self, request):
+        state = request.cookies.get("__Host-oauth")
+        if not state or state != request.query.get("state") or not request.query.get("code"):
+            return web.HTTPFound("/?error=login")
+        try:
+            async with ClientSession(timeout=ClientTimeout(total=12)) as client:
+                async with client.post("https://discord.com/api/oauth2/token",data=dict(
+                        client_id=str(self.bot.user.id),client_secret=os.environ["DISCORD_CLIENT_SECRET"],
+                        grant_type="authorization_code",code=request.query["code"],
+                        redirect_uri=ORIGIN+"/callback"),allow_redirects=False) as token:
+                    token.raise_for_status()
+                    access = (await token.json())["access_token"]
+                async with client.get("https://discord.com/api/users/@me",allow_redirects=False,
+                        headers={"Authorization":"Bearer "+access}) as user:
+                    user.raise_for_status()
+                    uid = int((await user.json())["id"])
+        except (ClientError,TimeoutError,KeyError,ValueError):
+            return web.HTTPFound("/?error=login")
+        for g in self.bot.guilds:
+            m = g.get_member(uid)
+            if not g.unavailable and m and m.guild_permissions.manage_guild:
+                response = web.HTTPFound("/")
+                response.set_cookie("__Host-oauth","",secure=True,httponly=True,max_age=0,path="/")
+                return self.session(response,g.id,uid)
+        return web.HTTPFound("/?error=access")
+
     async def login(self, request):
         data = await request.json()
         key = data.get("key") if isinstance(data, dict) else None
         entry = self.links.pop(key, None) if isinstance(key, str) else None
         if not entry or entry[2] <= time.monotonic():
             raise web.HTTPUnauthorized()
-        response = web.json_response({})
-        response.set_cookie(COOKIE, self.issue(self.sessions, *entry[:2], 3600),
+        return self.session(web.json_response({}), *entry[:2])
+
+    def session(self, response, gid, uid):
+        response.set_cookie(COOKIE, self.issue(self.sessions, gid, uid, 3600),
                             secure=True, httponly=True, samesite="Strict", max_age=3600, path="/")
         return response
 

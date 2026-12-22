@@ -14,4 +14,4 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest
-      - run: python -c "from bot import bot; assert len(bot.tree.get_commands()) == 16"
+      - run: python check_panel.py

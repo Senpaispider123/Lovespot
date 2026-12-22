@@ -50,6 +50,133 @@ async def open_dashboard(interaction: discord.Interaction):
                                             view=view, ephemeral=True)
 
 
+def manager(i):
+    return i.guild is not None and i.user.guild_permissions.manage_guild
+
+
+class EditSettings(discord.ui.Modal, title="Edit server settings"):
+    def __init__(self, panel):
+        super().__init__(timeout=300)
+        self.panel = panel
+        self.before = panel.text_values()
+        self.prefix = discord.ui.TextInput(label="Command prefix", default=self.before[0], max_length=4)
+        self.message = discord.ui.TextInput(label="Welcome message • {user} and {server}",
+            default=self.before[1], style=discord.TextStyle.paragraph, max_length=600)
+        self.add_item(self.prefix)
+        self.add_item(self.message)
+
+    async def on_submit(self, i):
+        if not await self.panel.interaction_check(i):
+            return
+        if self.before != self.panel.text_values():
+            return await i.response.send_message("Settings changed. Reopen the editor.", ephemeral=True)
+        prefix = self.prefix.value
+        if not prefix.isprintable() or any(c.isspace() for c in prefix) or not self.message.value.strip():
+            return await i.response.send_message("Use a prefix without spaces and a nonempty greeting.", ephemeral=True)
+        db.set(i.guild_id, "prefix", prefix)
+        db.set(i.guild_id, "greeting", self.message.value)
+        await self.panel.update(i)
+
+
+class Manage(discord.ui.View):
+    def __init__(self, i):
+        super().__init__(timeout=600)
+        self.uid, self.gid = i.user.id, i.guild_id
+        self.days = 7
+        self.targets = {}
+
+    async def interaction_check(self, i):
+        if manager(i) and (i.user.id, i.guild_id) == (self.uid, self.gid):
+            return True
+        await i.response.send_message("Run /manage with Manage Server permission.", ephemeral=True)
+        return False
+
+    def text_values(self):
+        return db.get(self.gid, "prefix", "!"), db.get(self.gid, "greeting", DEFAULT)
+
+    def snapshot(self, guild):
+        prefix, message = self.text_values()
+        channel = db.get(self.gid, "welcome", "0")
+        destination = f"<#{channel}>" if channel != "0" else "Off"
+        embed = card(guild.name, f"**Prefix** {discord.utils.escape_markdown(prefix)}  •  **Welcome** {destination}")
+        embed.add_field(name="Greeting", value=discord.utils.escape_markdown(message)[:1000], inline=False)
+        for button, key, label, default in [(self.levels,"levels","XP","off"),
+                (self.tickets,"tickets","Tickets","on"), (self.polls,"polls","Polls","on")]:
+            enabled = db.get(self.gid,key,default) == "on"
+            button.label = label + (" • On" if enabled else " • Off")
+            button.style = discord.ButtonStyle.success if enabled else discord.ButtonStyle.secondary
+            self.targets[button.custom_id] = (key, enabled, default)
+        rows = db.activity(self.gid)[-self.days:]
+        m,j,l = (sum(row[k] for row in rows) for k in (1,2,3))
+        embed.add_field(name=f"Last {self.days} days · UTC",
+            value=f"{m:,} messages · {j:,} joins · {l:,} departures · {j-l:+,} net", inline=False)
+        self.period.label = "Show 30 days" if self.days==7 else "Show 7 days"
+        embed.set_footer(text=f"LOVESPOT • Tracking since {db.get(self.gid,'tracked','today')} • Tap a feature to toggle")
+        return embed
+
+    async def update(self, i):
+        await i.response.edit_message(embed=self.snapshot(i.guild), view=self)
+
+    async def toggle(self, i, button):
+        key, enabled, default = self.targets[button.custom_id]
+        if (db.get(self.gid,key,default) == "on") != enabled:
+            return await i.response.send_message("Settings changed. Refresh the panel first.", ephemeral=True)
+        db.set(self.gid,key,"off" if enabled else "on")
+        await self.update(i)
+
+    @discord.ui.button(label="XP", row=0)
+    async def levels(self,i,b):
+        await self.toggle(i,b)
+
+    @discord.ui.button(label="Tickets", row=0)
+    async def tickets(self,i,b):
+        await self.toggle(i,b)
+
+    @discord.ui.button(label="Polls", row=0)
+    async def polls(self,i,b):
+        await self.toggle(i,b)
+
+    @discord.ui.select(cls=discord.ui.ChannelSelect, channel_types=[discord.ChannelType.text],
+                       placeholder="Select welcome channel", row=1)
+    async def welcome(self,i,select):
+        ch = i.guild.get_channel(select.values[0].id)
+        if not ch or not ch.permissions_for(i.user).view_channel:
+            return await i.response.send_message("Choose a visible channel.", ephemeral=True)
+        p = ch.permissions_for(i.guild.me)
+        if not (p.view_channel and p.send_messages and p.embed_links) or (ch.topic or "").startswith("LOVESPOT ticket "):
+            return await i.response.send_message("Choose a non-ticket channel where I can post embeds.", ephemeral=True)
+        db.set(self.gid,"welcome",ch.id)
+        await self.update(i)
+
+    @discord.ui.button(label="Edit prefix & greeting", row=2)
+    async def edit(self,i,b):
+        await i.response.send_modal(EditSettings(self))
+
+    @discord.ui.button(label="Disable greetings", row=2)
+    async def disable(self,i,b):
+        db.set(self.gid,"welcome",0)
+        await self.update(i)
+
+    @discord.ui.button(label="Show 30 days", row=3)
+    async def period(self,i,b):
+        self.days = 30 if self.days==7 else 7
+        await self.update(i)
+
+    @discord.ui.button(label="Refresh", row=3)
+    async def refresh(self,i,b):
+        await self.update(i)
+
+
+@bot.tree.command(name="manage", description="Manage LOVESPOT settings and view statistics inside Discord")
+@discord.app_commands.guild_only()
+@discord.app_commands.default_permissions(manage_guild=True)
+async def manage_server(interaction: discord.Interaction):
+    if not manager(interaction):
+        return await interaction.response.send_message("Manage Server is required.", ephemeral=True)
+    panel = Manage(interaction)
+    await interaction.response.send_message(embed=panel.snapshot(interaction.guild),view=panel,ephemeral=True)
+
+
 @bot.check
 async def server_only(ctx):
     return ctx.guild is not None
@@ -146,6 +273,7 @@ PAGES = {
         "purge": "Remove recent unpinned messages · Manage Messages",
     }),
     "Server setup": ("⚙️", {
+        "manage": "Settings & statistics in Discord · slash only",
         "dashboard": "Open the web dashboard · slash only",
         "setprefix": "Change the command prefix",
         "welcome": "Pick a greeting channel or leave it blank to disable",

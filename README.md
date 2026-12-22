@@ -1,6 +1,6 @@
 # ♡ LOVESPOT
 
-A Python 3.12 community bot with 16 slash commands, prefix shortcuts and a SQLite database. Run one process per bot token.
+A Python 3.12 community bot with 17 slash commands, prefix shortcuts and a SQLite database. Run one process per bot token.
 
 ## First launch
 
@@ -52,3 +52,9 @@ Run one instance with HTTPS forwarding to port 8080. For a different domain, cha
 ## Multi-server statistics
 
 A private /dashboard link grants access to all available LOVESPOT servers where the requesting member has Manage Server. Never share it. Access is checked for each request. Use Your servers to switch. The Statistics tab shows 7 or 30 UTC days of aggregate non-bot messages, joins and departures observed by the bot. Net change is joins minus departures. Partial days and time offline affect counts. Activity counters do not store message bodies or member IDs. These daily totals persist in SQLite. Use Refresh for the latest counts.
+
+## Manage from Discord or the web
+
+Use /manage for a private Discord settings panel with activity totals, greeting and prefix editor, welcome channel selector and feature switches. Use /dashboard for web access. Both read and write the same database. Refresh after editing in the other interface.
+
+Optional direct website login uses the identify scope. In the Discord application OAuth2 page add https://lovespot-production.up.railway.app/callback as a redirect and set DISCORD_CLIENT_SECRET privately in Railway. Restart the service. Leave the variable unset for command-based login only.

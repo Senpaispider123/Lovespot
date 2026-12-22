@@ -154,6 +154,9 @@ async function changeServer(id){
 $('switch').onchange=()=>changeServer($('switch').value);
 $('refresh').onclick=()=>changeServer(data.id);
 async function start(){
+ const error=new URLSearchParams(location.search).get('error');
+ if(error)$('notice').textContent=error==='access'?'You need Manage Server in a server with LOVESPOT.':'Login canceled or expired. Try again.';
+ api('/methods').then(m=>{$('oauth').hidden=!m.discord;}).catch(()=>{});
  const key=new URLSearchParams(location.hash.slice(1)).get('key');
  history.replaceState(null,'','/');
  try{
