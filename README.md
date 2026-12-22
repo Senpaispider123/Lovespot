@@ -1,6 +1,6 @@
 # ♡ LOVESPOT
 
-A Python 3.12 community bot with 28 top-level slash commands, prefix shortcuts and a SQLite database. Run one process per bot token.
+A Python 3.12 community bot with 29 top-level slash commands, prefix shortcuts and a SQLite database. Run one process per bot token.
 
 ## First launch
 
@@ -36,12 +36,12 @@ Try /ping and /help. The default prefix is !, so !ping also works.
 | /setprefix, /welcome, /levels | Manage Server. Choose a prefix, pick a greeting channel or enable XP. Omit the welcome channel to disable greetings. |
 | /rank, /leaderboard | XP starts disabled. Earn 10 XP per minute of active messaging, with 100 XP per level. |
 | /server, /poll | Show server details or post a yes/no reaction poll. |
-| /ticket | Create a room visible to the requester, bot and administrators. One open room per user under normal use. |
-| /close | Manage Channels. Confirm to permanently delete the ticket, including its messages. No transcript is saved. |
+| /ticket | Find visible panels, or open an administrator ticket when no panel exists. |
+| /close | Legacy tickets only. Manage Channels. Confirm to permanently delete the ticket, including its messages. No transcript is saved. |
 | /warn, /warnings, /timeout | Moderate Members. Warnings are staff records. Use slash commands for private input and results. History is slash-only and shows eight recent entries. Timeout duration is in minutes. |
 | /purge | Manage Messages. Removes unpinned messages in a window of up to 100 recent messages. |
 
-Settings, XP, member IDs and warnings persist until the operator removes them. The bot does not archive chat content. Test in a private server before wider use. Check ticket visibility with a regular member account and test moderation using disposable messages.
+Settings, XP, member IDs and warnings persist until the operator removes them. Ticket staff can export chat transcripts to Discord. Test in a private server before wider use. Check ticket visibility with a regular member account and test moderation using disposable messages.
 
 ## Server dashboard
 
@@ -70,3 +70,9 @@ Use the Dockerfile for the complete stack. It builds the local Lavalink bridge, 
 ## Auto-replies
 
 Manage Server permission is required. Run /autoresponder add with trigger hello and reply Hi {user}, welcome to {server}! Repeat the trigger to edit. Use /autoresponder list or /autoresponder remove, or edit Auto-replies in dashboard Settings and save. No rules are preconfigured on real servers. Each server can have 20 rules. Matching ignores case and extra whitespace, requires the whole message and skips commands, bots, webhooks and system messages. Replies suppress mention notifications and are limited to one every five seconds per channel.
+
+## Ticket setup
+
+Run /setup with Manage Server. Choose Create a panel, set a title, select support roles, pick a category, choose a private transcript channel, then select the member-facing channel and Finish. Verify only trusted staff can read the transcript destination. LOVESPOT checks that @everyone cannot view it. The bot needs Manage Channels, Manage Roles, View Channel, Send Messages, Embed Links, Read Message History and Attach Files. Keep its role above support roles.
+
+Each panel permits one open ticket per requester. Close makes the room read-only for the requester. Assigned support roles and channel managers can export text and attachment links, reopen, or confirm deletion. Attachment links may expire. Export before deletion. Published buttons survive restarts. Run /setup again to edit or disable a panel. Changes apply to future tickets. Moving or disabling a panel deactivates its previous button. Remove the old post manually if needed.

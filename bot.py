@@ -4,6 +4,7 @@ import os
 import time
 
 import discord
+import support
 import music_node
 import voice_tools
 from discord.ext import commands
@@ -17,6 +18,7 @@ intents.members = intents.message_content = True
 
 class Lovespot(commands.Bot):
     async def setup_hook(self):
+        support.restore(self,db)
         await dashboard.start()
         if gid := os.getenv("TEST_GUILD_ID"):
             guild = discord.Object(id=int(gid))
@@ -37,6 +39,7 @@ bot = Lovespot(command_prefix=prefix, intents=intents, help_command=None,
 
 
 dashboard = Dashboard(bot, db)
+support.install(bot,db)
 
 
 @bot.tree.command(name="dashboard", description="Open your private server dashboard")
@@ -416,8 +419,9 @@ PAGES = {
         "leaderboard": "Meet the top ten members by XP",
     }),
     "Support": ("💌", {
-        "ticket": "Open a private room with server administrators",
-        "close": "Delete a ticket after confirmation · Manage Channels",
+        "setup": "Create or edit ticket panels · Manage Server",
+        "ticket": "Find a support panel or open a private room",
+        "close": "Legacy tickets only · Use Close for panel tickets",
     }),
     "Moderation": ("🛡️", {
         "warn": "Record a staff warning",
@@ -607,6 +611,14 @@ async def ticket(ctx):
     """Open a private support channel with server administrators."""
     if db.get(ctx.guild.id, "tickets", "on") == "off":
         return await ctx.send("This feature is disabled on this server.", ephemeral=True)
+    saved = support.panels(db,ctx.guild.id)
+    if saved:
+        links = []
+        for mid, panel in saved.items():
+            target = ctx.guild.get_channel(panel["channel"])
+            if target and target.permissions_for(ctx.author).view_channel:
+                links.append(f"{panel['name']} · https://discord.com/channels/{ctx.guild.id}/{target.id}/{mid}")
+        return await ctx.send(("\n".join(links) or "Ask a manager for access to a ticket panel.")[:1900],ephemeral=True)
     topic = f"LOVESPOT ticket {ctx.author.id}"
     existing = discord.utils.get(ctx.guild.text_channels, topic=topic)
     if existing:
@@ -626,6 +638,8 @@ async def ticket(ctx):
 async def close(ctx, confirm: bool):
     """Permanently delete this LOVESPOT ticket when confirmed."""
     room = ctx.channel
+    if db.get(ctx.guild.id, f"room:{room.id}"):
+        return await ctx.send("Use the ticket buttons to close or manage this room.",ephemeral=True)
     if not (confirm and isinstance(room, discord.TextChannel) and room.name.startswith("ticket-")
             and room.topic == "LOVESPOT ticket " + room.name[7:] and room.name[7:].isdigit()):
         return await ctx.send("Confirm inside a LOVESPOT ticket.", ephemeral=True)

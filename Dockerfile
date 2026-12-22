@@ -15,7 +15,7 @@ COPY --from=build /build/Lavalink.jar /opt/music/
 COPY --from=build /build/plugins /opt/music/plugins
 COPY application.yml /opt/music/
 COPY music_node.py catalogs.py voice_tools.py ./
-COPY check_panel.py storage.py bot.py dashboard.py test_storage.py test_dashboard.py test_music.py index.html app.js avatar.gif ./
+COPY support.py check_panel.py storage.py bot.py dashboard.py test_storage.py test_dashboard.py test_music.py index.html app.js avatar.gif ./
 RUN DB_PATH=:memory: python -m unittest && python check_panel.py
 ENV DB_PATH=/data/lovespot.db
 EXPOSE 8080
