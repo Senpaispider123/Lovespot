@@ -29,7 +29,7 @@ def prefix(bot, message):
 bot = Lovespot(command_prefix=prefix, intents=intents, help_command=None,
                allowed_mentions=discord.AllowedMentions.none(),
                activity=discord.Activity(type=discord.ActivityType.watching,
-                                         name="over your community • /help"))
+                                         name="I STAND ABOVE ALL\nBEST MANS IN WORLD - STROFEN AND RISHAB"))
 
 
 @bot.check
