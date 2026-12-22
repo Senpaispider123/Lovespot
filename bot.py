@@ -38,7 +38,7 @@ async def server_only(ctx):
 
 
 def card(title, body):
-    return discord.Embed(title=title, description=body, colour=0xff4d8d).set_footer(text="♡ LOVESPOT")
+    return discord.Embed(title=title, description=body, colour=0xf29abb).set_footer(text="♡ LOVESPOT")
 
 
 @bot.event
@@ -73,16 +73,83 @@ async def on_message(message):
 async def on_member_join(member):
     channel = member.guild.get_channel(int(db.get(member.guild.id, "welcome", "0")))
     if channel:
-        await channel.send(embed=card(f"Welcome to {member.guild.name}", f"Glad you're here, {member.mention}!"))
+        panel = card(f"♡ Welcome to {member.guild.name}",
+                     f"Hi {member.mention}, glad you’re here!\nUse `/help` to explore the server’s bot commands.")
+        panel.set_thumbnail(url=member.display_avatar.url)
+        if member.guild.member_count:
+            panel.set_footer(text=f"LOVESPOT  •  {member.guild.member_count:,} members")
+        await channel.send(embed=panel)
+
+
+PAGES = {
+    "Community": ("🌷", {
+        "help": "Browse this menu",
+        "ping": "Check response time",
+        "server": "View this server’s details",
+        "poll": "Ask a yes or no question",
+    }),
+    "Levels": ("✨", {
+        "rank": "See your progress to the next level",
+        "leaderboard": "Meet the top ten members by XP",
+    }),
+    "Support": ("💌", {
+        "ticket": "Open a private room with server administrators",
+        "close": "Delete a ticket after confirmation · Manage Channels",
+    }),
+    "Moderation": ("🛡️", {
+        "warn": "Record a staff warning",
+        "warnings": "Review recent warnings privately · slash only",
+        "timeout": "Limit a member’s activity for a set number of minutes",
+        "purge": "Remove recent unpinned messages · Manage Messages",
+    }),
+    "Server setup": ("⚙️", {
+        "setprefix": "Change the command prefix",
+        "welcome": "Pick a greeting channel or leave it blank to disable",
+        "levels": "Turn message XP on or off",
+    }),
+}
+
+
+class HelpMenu(discord.ui.View):
+    def __init__(self, ctx):
+        super().__init__(timeout=180)
+        self.owner = ctx.author.id
+        self.guild = ctx.guild
+
+    def page(self, name):
+        if name == "Home":
+            panel = card("♡ Welcome to LOVESPOT", "Choose a category below to explore commands.")
+            for label, (icon, entries) in PAGES.items():
+                panel.add_field(name=f"{icon}  {label}", inline=False,
+                                value="  ".join(f"`/{cmd}`" for cmd in entries))
+        else:
+            icon, entries = PAGES[name]
+            panel = card(f"{icon}  {name}", "\n\n".join(
+                f"**`/{cmd}`**  {hint}" for cmd, hint in entries.items()))
+        if self.guild.icon:
+            panel.set_thumbnail(url=self.guild.icon.url)
+        shortcut = db.get(self.guild.id, "prefix", "!")
+        return panel.set_footer(text=f"LOVESPOT  •  Prefix {shortcut}  •  Reopen with /help")
+
+    async def interaction_check(self, interaction):
+        if interaction.user.id == self.owner:
+            return True
+        await interaction.response.send_message("Use /help to open your own menu.", ephemeral=True)
+        return False
+
+    @discord.ui.select(placeholder="Explore LOVESPOT…", options=[
+        discord.SelectOption(label="Home", emoji="🏠"),
+        *[discord.SelectOption(label=label, emoji=icon) for label, (icon, _) in PAGES.items()]
+    ])
+    async def navigate(self, interaction, select):
+        await interaction.response.edit_message(embed=self.page(select.values[0]), view=self)
 
 
 @bot.hybrid_command()
 async def help(ctx):
     """Browse LOVESPOT commands."""
-    await ctx.send(embed=card("LOVESPOT", f"Use / or the prefix `{db.get(ctx.guild.id,'prefix','!')}`\n"
-        "**Community**  ping · server · poll · ticket · close\n"
-        "**Levels**  rank · leaderboard\n**Moderation**  warn · warnings · timeout · purge\n"
-        "**Setup**  setprefix · welcome · levels"), ephemeral=True)
+    menu = HelpMenu(ctx)
+    await ctx.send(embed=menu.page("Home"), view=menu, ephemeral=True)
 
 
 @bot.hybrid_command()
@@ -130,7 +197,14 @@ async def levels(ctx, enabled: bool):
 async def rank(ctx):
     """Show your current level."""
     xp = db.score(ctx.guild.id, ctx.author.id)
-    await ctx.send(embed=card(f"Level {xp//100}", f"{xp} XP · {100-xp%100} XP until next level"))
+    progress = xp % 100
+    filled = progress // 10
+    bar = "▰" * filled + "▱" * (10 - filled)
+    panel = card(f"Level {xp//100}", f"{bar}  **{progress}%**\n{xp:,} XP total · {100-progress} XP to level {xp//100+1}")
+    panel.set_author(name=ctx.author.display_name, icon_url=ctx.author.display_avatar.url)
+    if db.get(ctx.guild.id, "levels") != "on":
+        panel.set_footer(text="♡ LOVESPOT  •  XP is paused")
+    await ctx.send(embed=panel)
 
 
 @bot.hybrid_command()
