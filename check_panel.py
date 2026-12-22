@@ -8,7 +8,7 @@ from bot import Manage, EditSettings, bot, db
 
 
 async def check():
-    assert len(bot.tree.get_commands()) == 17
+    assert len(bot.tree.get_commands()) == 27
     guild = Obj(id=123, name="Example")
     i = Obj(guild=guild, guild_id=guild.id, user=Obj(id=42, guild_permissions=Obj(manage_guild=True)),
             response=Obj(edit_message=AsyncMock(), send_message=AsyncMock()))

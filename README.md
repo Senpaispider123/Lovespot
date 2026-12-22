@@ -1,6 +1,6 @@
 # ♡ LOVESPOT
 
-A Python 3.12 community bot with 17 slash commands, prefix shortcuts and a SQLite database. Run one process per bot token.
+A Python 3.12 community bot with 27 slash commands, prefix shortcuts and a SQLite database. Run one process per bot token.
 
 ## First launch
 
@@ -58,3 +58,11 @@ A private /dashboard link grants access to all available LOVESPOT servers where 
 Use /manage for a private Discord settings panel with activity totals, greeting and prefix editor, welcome channel selector and feature switches. Use /dashboard for web access. Both read and write the same database. Refresh after editing in the other interface.
 
 Optional direct website login uses the identify scope. In the Discord application OAuth2 page add https://lovespot-production.up.railway.app/callback as a redirect and set DISCORD_CLIENT_SECRET privately in Railway. Restart the service. Leave the variable unset for command-based login only.
+
+## Voice and music
+
+Give LOVESPOT View Channel, Connect and Speak in a regular voice channel. Join it and try /soundcheck, then /play with a song title and artist. The prefix form is !play Dollar by G Khan with the default prefix. Use /queue, /skip, /pause, /resume and /volume (0–100). /stop clears the queue and /leave disconnects. /join connects without playing. Controls are limited to the current voice channel. Pending queues are per server, hold ten tracks and clear on restart.
+
+SoundCloud via Soundy is preferred. Specify a catalog with soundcloud:, audius:, jamendo:, wiki:, archive: or youtube: before the search terms. Direct YouTube video URLs are accepted. Some recordings require sign-in or are unavailable from the hosting region. Tracks longer than ten minutes or live streams may be filtered. Use recordings you have permission to play.
+
+Use the Dockerfile for the complete stack. It builds the local Lavalink bridge, Soundy and YouTube plugins. Port 2333 stays private. FFmpeg, libopus and Java 17 are installed in the runtime image. On the first deployment the local node checks for audible frames from two SoundCloud searches without joining a Discord voice channel.

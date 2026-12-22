@@ -4,6 +4,8 @@ import os
 import time
 
 import discord
+import music_node
+import voice_tools
 from discord.ext import commands
 from storage import Store
 from dashboard import Dashboard, DEFAULT, greeting
@@ -251,7 +253,95 @@ async def on_member_join(member):
         await channel.send(embed=panel)
 
 
+music_request = voice_tools.install(bot)
+
+
+async def music_action(ctx, action, arg=""):
+    if ctx.interaction:
+        await ctx.defer()
+    if len(arg)>300:
+        return await ctx.send("Keep searches under 301 characters.")
+    result = await music_request(ctx.author, ctx.channel, action, arg)
+    if isinstance(result,tuple):
+        result = "No playable match. Try the title and artist or another source such as `audius: lofi`."
+    if ctx.channel.permissions_for(ctx.me).embed_links:
+        await ctx.send(embed=card("♫  Music", result[:4000]))
+    else:
+        await ctx.send(result[:1950])
+
+
+@bot.hybrid_command()
+@commands.guild_only()
+async def play(ctx, *, query: str):
+    """Play a song by title and artist, source prefix, or YouTube URL."""
+    await music_action(ctx, "play", query.strip())
+
+
+@bot.hybrid_command()
+@commands.guild_only()
+async def join(ctx):
+    """Join your voice channel."""
+    await music_action(ctx, "join")
+
+
+@bot.hybrid_command()
+@commands.guild_only()
+async def queue(ctx):
+    """Show the current track and waiting list."""
+    await music_action(ctx, "queue")
+
+
+@bot.hybrid_command()
+@commands.guild_only()
+async def pause(ctx):
+    """Pause the current track."""
+    await music_action(ctx, "pause")
+
+
+@bot.hybrid_command()
+@commands.guild_only()
+async def resume(ctx):
+    """Resume playback."""
+    await music_action(ctx, "resume")
+
+
+@bot.hybrid_command()
+@commands.guild_only()
+async def skip(ctx):
+    """Skip the current track."""
+    await music_action(ctx, "skip")
+
+
+@bot.hybrid_command()
+@commands.guild_only()
+async def volume(ctx, percent: int = None):
+    """Show or set the volume from 0 to 100."""
+    await music_action(ctx, "volume", "" if percent is None else str(percent))
+
+
+@bot.hybrid_command()
+@commands.guild_only()
+async def stop(ctx):
+    """Stop playback and clear the queue."""
+    await music_action(ctx, "stop")
+
+
+@bot.hybrid_command()
+@commands.guild_only()
+async def leave(ctx):
+    """Disconnect and clear the queue."""
+    await music_action(ctx, "leave")
+
+
+@bot.hybrid_command()
+@commands.guild_only()
+async def soundcheck(ctx):
+    """Play a short test tone in your voice channel."""
+    await music_action(ctx, "soundcheck")
+
+
 PAGES = {
+    "Music": ("🎵", {'play': 'Play a song by title and artist, source prefix, or YouTube URL', 'join': 'Join your voice channel', 'queue': 'Show the current track and waiting list', 'pause': 'Pause the current track', 'resume': 'Resume playback', 'skip': 'Skip the current track', 'volume': 'Show or set the volume from 0 to 100', 'stop': 'Stop playback and clear the queue', 'leave': 'Disconnect and clear the queue', 'soundcheck': 'Play a short test tone in your voice channel'}),
     "Community": ("🌷", {
         "help": "Browse this menu",
         "ping": "Check response time",
@@ -482,5 +572,6 @@ async def close(ctx, confirm: bool):
 if __name__ == "__main__":
     if not os.getenv("DISCORD_TOKEN"):
         raise SystemExit("Set DISCORD_TOKEN in the environment.")
+    music_node.start()
     bot.run(os.environ["DISCORD_TOKEN"])
 
