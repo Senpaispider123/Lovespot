@@ -35,7 +35,7 @@ def prefix(bot, message):
 bot = Lovespot(command_prefix=prefix, intents=intents, help_command=None,
                allowed_mentions=discord.AllowedMentions.none(),
                activity=discord.Activity(type=discord.ActivityType.watching,
-                                         name="I STAND ABOVE ALL\nBEST MANS IN WORLD - STROFEN AND RISHAB"))
+                                         name="Built to dominate, never to follow.\nTwo legends, one legacy — Strofen and Rishab"))
 
 
 dashboard = Dashboard(bot, db)
