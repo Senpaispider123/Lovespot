@@ -1,6 +1,6 @@
 # ♡ LOVESPOT
 
-A Python 3.12 community bot with 15 slash commands, prefix shortcuts and a SQLite database. Run one process per bot token.
+A Python 3.12 community bot with 16 slash commands, prefix shortcuts and a SQLite database. Run one process per bot token.
 
 ## First launch
 
@@ -42,3 +42,9 @@ Try /ping and /help. The default prefix is !, so !ping also works.
 | /purge | Manage Messages. Removes unpinned messages in a window of up to 100 recent messages. |
 
 Settings, XP, member IDs and warnings persist until the operator removes them. The bot does not archive chat content. Test in a private server before wider use. Check ticket visibility with a regular member account and test moderation using disposable messages.
+
+## Server dashboard
+
+Open https://lovespot-production.up.railway.app for a demo. To manage real settings, run /dashboard with Manage Server in Discord. Treat the private button as a password. Each link works once for two minutes. A session lasts one hour or until sign-out, a new login for that server, or a bot restart. Warnings require Moderate Members too.
+
+Run one instance with HTTPS forwarding to port 8080. For a different domain, change ORIGIN in dashboard.py before deployment. Use Refresh to see changes made in Discord. Settings writes reject stale versions. Welcome channels must be visible to you and allow the bot to send messages and embeds. Ticket visibility follows channel permissions.

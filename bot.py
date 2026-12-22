@@ -6,6 +6,7 @@ import time
 import discord
 from discord.ext import commands
 from storage import Store
+from dashboard import Dashboard, DEFAULT, greeting
 
 db = Store(os.getenv("DB_PATH", "lovespot.db"))
 intents = discord.Intents.default()
@@ -14,6 +15,7 @@ intents.members = intents.message_content = True
 
 class Lovespot(commands.Bot):
     async def setup_hook(self):
+        await dashboard.start()
         if gid := os.getenv("TEST_GUILD_ID"):
             guild = discord.Object(id=int(gid))
             self.tree.copy_global_to(guild=guild)
@@ -30,6 +32,22 @@ bot = Lovespot(command_prefix=prefix, intents=intents, help_command=None,
                allowed_mentions=discord.AllowedMentions.none(),
                activity=discord.Activity(type=discord.ActivityType.watching,
                                          name="I STAND ABOVE ALL\nBEST MANS IN WORLD - STROFEN AND RISHAB"))
+
+
+dashboard = Dashboard(bot, db)
+
+
+@bot.tree.command(name="dashboard", description="Open your private server dashboard")
+@discord.app_commands.guild_only()
+@discord.app_commands.default_permissions(manage_guild=True)
+async def open_dashboard(interaction: discord.Interaction):
+    if not interaction.guild or not interaction.user.guild_permissions.manage_guild:
+        return await interaction.response.send_message("Manage Server is required.", ephemeral=True)
+    url = dashboard.link(interaction.guild.id, interaction.user.id)
+    view = discord.ui.View(timeout=120)
+    view.add_item(discord.ui.Button(label="Open LOVESPOT", url=url))
+    await interaction.response.send_message("Private sign-in link • expires in 2 minutes. Do not share it.",
+                                            view=view, ephemeral=True)
 
 
 @bot.check
@@ -74,7 +92,7 @@ async def on_member_join(member):
     channel = member.guild.get_channel(int(db.get(member.guild.id, "welcome", "0")))
     if channel:
         panel = card(f"♡ Welcome to {member.guild.name}",
-                     f"Hi {member.mention}, glad you’re here!\nUse `/help` to explore the server’s bot commands.")
+                     greeting(db.get(member.guild.id, "greeting", DEFAULT), member))
         panel.set_thumbnail(url=member.display_avatar.url)
         if member.guild.member_count:
             panel.set_footer(text=f"LOVESPOT  •  {member.guild.member_count:,} members")
@@ -103,6 +121,7 @@ PAGES = {
         "purge": "Remove recent unpinned messages · Manage Messages",
     }),
     "Server setup": ("⚙️", {
+        "dashboard": "Open the web dashboard · slash only",
         "setprefix": "Change the command prefix",
         "welcome": "Pick a greeting channel or leave it blank to disable",
         "levels": "Turn message XP on or off",
@@ -268,6 +287,8 @@ async def purge(ctx, count: int):
 @commands.bot_has_permissions(add_reactions=True, read_message_history=True)
 async def poll(ctx, *, question: str):
     """Start a yes or no reaction poll."""
+    if db.get(ctx.guild.id, "polls", "on") == "off":
+        return await ctx.send("This feature is disabled on this server.", ephemeral=True)
     post = await ctx.send(embed=card("Community poll", question[:3500]))
     for emoji in ("✅", "❌"):
         await post.add_reaction(emoji)
@@ -277,6 +298,8 @@ async def poll(ctx, *, question: str):
 @commands.cooldown(1, 60, commands.BucketType.member)
 async def ticket(ctx):
     """Open a private support channel with server administrators."""
+    if db.get(ctx.guild.id, "tickets", "on") == "off":
+        return await ctx.send("This feature is disabled on this server.", ephemeral=True)
     topic = f"LOVESPOT ticket {ctx.author.id}"
     existing = discord.utils.get(ctx.guild.text_channels, topic=topic)
     if existing:
@@ -307,3 +330,4 @@ if __name__ == "__main__":
     if not os.getenv("DISCORD_TOKEN"):
         raise SystemExit("Set DISCORD_TOKEN in the environment.")
     bot.run(os.environ["DISCORD_TOKEN"])
+
